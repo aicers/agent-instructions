@@ -192,6 +192,49 @@ Where the crate verifies certificates:
   admits every other certificate that fits the new opening, not only the
   one in front of you.
 
+### TLS key exchange
+
+Where the crate opens or accepts TLS connections:
+
+- Connections between our own components use TLS 1.3 and only the hybrid
+  key-exchange group X25519MLKEM768. Do not use pure ML-KEM.
+- Servers accept only X25519MLKEM768. Clients connecting to our own
+  components offer only X25519MLKEM768. Except for the internal-client
+  exception below, only clients connecting to external services use the
+  library's default groups. List each such external-service client and
+  why it keeps the defaults in the repository's own
+  `TLS key exchange settings` section. A pull request adding one adds it
+  there in the same pull request.
+- A server or a client connecting to our own components must explicitly
+  set its groups: the library's default list includes classical groups.
+  The `rustls` feature `prefer-post-quantum` only reorders the groups and
+  keeps the classical ones; it does not satisfy this rule.
+- New code uses `aws-lc-rs` as the `rustls` crypto provider, never
+  `ring`'s `rustls` provider. This restriction is on the `rustls` provider
+  only.
+- Set the key-exchange groups, TLS version and cipher suites in one
+  place, named in the repository's own `TLS key exchange settings`
+  section. Outside that place, code must not name a key-exchange group;
+  tests are the exception.
+- Tests check the negotiated group and check that a peer offering only
+  X25519 is rejected.
+- Split a configuration used for both our own components and an external
+  service into two configurations: internal and external.
+- Classify configurations by the roots they trust. A configuration that
+  trusts our CA bundle or an anchor we received is internal. One that
+  trusts only public roots (the library's bundled public roots, such as
+  `webpki` roots, or the OS trust store) is external. One that trusts both
+  our CA bundle or a received anchor and public roots is internal: like
+  every internal client, it uses TLS 1.3 and offers only X25519MLKEM768.
+- An internal client whose key-exchange groups cannot be set stays as it
+  is when its server accepts only X25519MLKEM768: the handshake can then
+  only negotiate that group. List the client and the reason under the
+  remaining exceptions in the repository's own
+  `TLS key exchange settings` section.
+- If that section does not exist yet, the first pull request that needs
+  it to name the one place, list an external-service client or list an
+  exception adds it.
+
 ### Cryptography
 
 Where the crate handles key material or secrets:

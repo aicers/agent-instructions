@@ -604,8 +604,9 @@ def main() -> int:
         # What this tree's blocks do to a repository that is on 0.5.0 and
         # takes the default blocks: the Commit messages section leaves the
         # workflow region for a region of its own right after it, and
-        # nothing else in the file moves or changes. The consumer's entry
-        # is pinned to the default blocks in a copy of this tree, since
+        # the Rust region takes its current text, and everything else
+        # stays. The consumer's entry is pinned to the default blocks in
+        # a copy of this tree, since
         # this tree's own repos.json moves repositories to the variants
         # one batch at a time.
         print("this tree applied to a current consumer")
@@ -639,22 +640,80 @@ def main() -> int:
             + "\n<!-- END shared:commit-messages -->",
             1,
         )
+        rust_start = original.index("<!-- BEGIN shared:rust -->")
+        rust_end = original.index("<!-- END shared:rust -->") + len(
+            "<!-- END shared:rust -->"
+        )
+        old_rust = original[rust_start:rust_end]
+        new_rust = (ROOT / "blocks" / "rust.md").read_text(
+            encoding="utf-8"
+        ).rstrip("\n")
+        expected = expected.replace(old_rust, new_rust, 1)
         check(applied == expected,
-              "only the section moves, and its markers are added")
+              "the section moves and the Rust region is updated")
         check(
             sorted(applied.splitlines())
             == sorted(
-                original.splitlines()
+                original.replace(old_rust, new_rust, 1).splitlines()
                 + ["<!-- BEGIN shared:commit-messages -->",
                    "<!-- END shared:commit-messages -->"]
             ),
-            "every line it had is still there, once",
+            "outside the updated Rust region every line survives, once",
         )
         check(
             'blocks = ["workflow", "commit-messages", "agentcoop", "rust",'
             ' "changelog"]' in pin_of(current),
             "the pin names the new block where the list does",
         )
+
+        print("current TLS blocks applied to consumers")
+        for name in ("rust", "node"):
+            block = (ROOT / "blocks" / f"{name}.md").read_text(
+                encoding="utf-8"
+            )
+            tls_tree = release(
+                tmp / f"tls-{name}-upstream",
+                {f"tls-{name}": ["demo", name]},
+                blocks={"demo": RELEASE["demo"], name: block},
+            )
+            stale = (
+                f"<!-- BEGIN shared:{name} -->\nstale language rules\n"
+                f"<!-- END shared:{name} -->\n"
+            )
+            local = "\n## Local policy\n\n- keep this local rule\n"
+            for existing in (False, True):
+                label = f"{name} {'replacement' if existing else 'insertion'}"
+                tls_consumer = consumer(
+                    tmp / f"tls-{name}-{existing}",
+                    agents=(
+                        RELEASE["demo"] + "\n"
+                        + (stale + "\n" if existing else "") + local
+                    ),
+                    pin='ref = "0.1.0"\nblocks = ["demo"]\n',
+                )
+                result = run(
+                    tls_tree, tls_consumer, "review", f"tls-{name}"
+                )
+                applied = (tls_consumer / "AGENTS.md").read_text(
+                    encoding="utf-8"
+                )
+                check(result.returncode == 0, f"{label} exits 0")
+                check(
+                    applied == RELEASE["demo"] + "\n" + block + "\n" + local,
+                    f"{label} copies the exact block and preserves local text",
+                )
+                pin = pin_of(tls_consumer)
+                result = run(
+                    tls_tree, tls_consumer, "review", f"tls-{name}"
+                )
+                check(
+                    result.returncode == 0
+                    and (tls_consumer / "AGENTS.md").read_text(
+                        encoding="utf-8"
+                    ) == applied
+                    and pin_of(tls_consumer) == pin,
+                    f"{label} is idempotent",
+                )
 
         # `target` is a repos.json key and reaches the script unexamined,
         # so a mistyped one must fail where it was read rather than rewrite
