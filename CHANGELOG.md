@@ -4,6 +4,19 @@ This file documents recent notable changes to this project. The format of this
 file is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.7](https://github.com/aicers/agent-instructions/compare/0.6.6...0.6.7) (2026-12-05)
+
+
+### Added
+
+* **blocks:** require hybrid post-quantum TLS for internal connections ([#132](https://github.com/aicers/agent-instructions/issues/132)) ([51670dd](https://github.com/aicers/agent-instructions/commit/51670dd0bd0b9fd0a994e8c34ffc4d3b451f1ed0)), closes [#131](https://github.com/aicers/agent-instructions/issues/131)
+
+
+### Other
+
+* add siro and flare to repos.json ([#128](https://github.com/aicers/agent-instructions/issues/128)) ([d9fe9a5](https://github.com/aicers/agent-instructions/commit/d9fe9a53aabbb1c705561d8c3c970fa70ee1c894))
+* update shared instruction blocks to 0.6.6 ([#130](https://github.com/aicers/agent-instructions/issues/130)) ([7428fd3](https://github.com/aicers/agent-instructions/commit/7428fd352985d5e2de86c696d52ef962c968a813))
+
 ## [0.6.6](https://github.com/aicers/agent-instructions/compare/0.6.5...0.6.6) (2026-11-28)
 
 
