@@ -193,9 +193,9 @@ For a client toward a service outside our own components:
   external client with its peer or peers; its profile, which is the
   default profile, library defaults, or customer-configured together
   with where `allow_classical_key_exchange` is set; the evidence for
-  that profile, which for a fixed peer on the default profile is the
-  hosts checked and the date, and for library defaults the refused host
-  and the date; and where its failure shows. A pull request that adds
-  an external client adds it there in the same pull request, after
-  checking a fixed peer's hosts with a hybrid-only handshake.
+  that profile, which for a fixed peer is the hosts checked and the
+  date, and for library defaults also the refused host and the date;
+  and where its failure shows. A pull request that adds an external
+  client adds it there in the same pull request, after checking a
+  fixed peer's hosts with a hybrid-only handshake.
 <!-- END shared:node -->
