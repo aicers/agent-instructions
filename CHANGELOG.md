@@ -4,6 +4,17 @@ This file documents recent notable changes to this project. The format of this
 file is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0](https://github.com/aicers/agent-instructions/compare/0.6.7...0.7.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* **blocks:** require hybrid post-quantum TLS toward external services ([#134](https://github.com/aicers/agent-instructions/issues/134))
+
+### Added
+
+* **blocks:** require hybrid post-quantum TLS toward external services ([#134](https://github.com/aicers/agent-instructions/issues/134)) ([a7719ea](https://github.com/aicers/agent-instructions/commit/a7719eae536c781783a902820bcd58c8d27067c1)), closes [#133](https://github.com/aicers/agent-instructions/issues/133)
+
 ## [0.6.7](https://github.com/aicers/agent-instructions/compare/0.6.6...0.6.7) (2026-12-05)
 
 
