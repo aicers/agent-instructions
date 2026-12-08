@@ -4,6 +4,13 @@ This file documents recent notable changes to this project. The format of this
 file is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.1](https://github.com/aicers/agent-instructions/compare/0.7.0...0.7.1) (2026-12-08)
+
+
+### Other
+
+* update shared instruction blocks to 0.7.0 ([#136](https://github.com/aicers/agent-instructions/issues/136)) ([ec42f1b](https://github.com/aicers/agent-instructions/commit/ec42f1bebb09a9034f674cdbd591a30685fc0f05))
+
 ## [0.7.0](https://github.com/aicers/agent-instructions/compare/0.6.7...0.7.0) (2026-12-06)
 
 
