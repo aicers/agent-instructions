@@ -18,6 +18,7 @@
     "multifold":       ["workflow", "commit-messages:conventional", "agentcoop", "rust", "changelog:generated"],
     "piglet":          ["workflow", "commit-messages:conventional", "agentcoop", "rust", "changelog:generated", "experiment-results"],
     "qflow":           ["workflow", "commit-messages:conventional", "agentcoop", "rust", "changelog:generated"],
+    "reconverge":      ["workflow", "commit-messages:conventional", "agentcoop", "rust", "changelog:generated", "experiment-results"],
     "reproduce":       ["workflow", "commit-messages:conventional", "agentcoop", "rust", "changelog:generated"],
     "review":          ["workflow", "commit-messages:conventional", "agentcoop", "rust", "changelog:generated", "experiment-results"],
     "review-database": ["workflow", "commit-messages:conventional", "agentcoop", "rust", "changelog:generated"],
