@@ -4,6 +4,13 @@ This file documents recent notable changes to this project. The format of this
 file is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.3](https://github.com/aicers/agent-instructions/compare/0.7.2...0.7.3) (2026-12-21)
+
+
+### Other
+
+* add reconverge to repos.json ([#145](https://github.com/aicers/agent-instructions/issues/145)) ([3db5ffb](https://github.com/aicers/agent-instructions/commit/3db5ffb2550cb566a26b3a77e60a8e78be3c445f))
+
 ## [0.7.2](https://github.com/aicers/agent-instructions/compare/0.7.1...0.7.2) (2026-12-19)
 
 
