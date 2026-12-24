@@ -4,6 +4,13 @@ This file documents recent notable changes to this project. The format of this
 file is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.4](https://github.com/aicers/agent-instructions/compare/0.7.3...0.7.4) (2026-12-24)
+
+
+### Fixed
+
+* **blocks:** drop the nightly note from the formatting rule ([#149](https://github.com/aicers/agent-instructions/issues/149)) ([a6a0da5](https://github.com/aicers/agent-instructions/commit/a6a0da50460134ebb19db9cc348f8f7fef3d0cb6)), closes [#148](https://github.com/aicers/agent-instructions/issues/148)
+
 ## [0.7.3](https://github.com/aicers/agent-instructions/compare/0.7.2...0.7.3) (2026-12-21)
 
 
