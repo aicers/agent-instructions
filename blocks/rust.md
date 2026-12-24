@@ -461,8 +461,10 @@ Where the crate handles key material or secrets:
     combination does not compile; lint each configuration separately
     with `--no-default-features --features <name>`.
 - **Formatting**: Code MUST be formatted with `rustfmt`. `group_imports`
-  is still nightly-gated, so it cannot live in `rustfmt.toml` — pass it on
-  the command line, exactly as CI does:
+  is still an unstable rustfmt option. Stable rustfmt ignores it in
+  `rustfmt.toml`, with a warning, but applies it when it is passed on the
+  command line, so no nightly toolchain is needed. Keep it out of
+  `rustfmt.toml` and pass it on the command line, exactly as CI does:
 
   ```sh
   cargo fmt -- --config group_imports=StdExternalCrate
