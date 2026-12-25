@@ -4,6 +4,14 @@ This file documents recent notable changes to this project. The format of this
 file is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.5](https://github.com/aicers/agent-instructions/compare/0.7.4...0.7.5) (2026-12-25)
+
+
+### Other
+
+* add ferret to repos.json ([#154](https://github.com/aicers/agent-instructions/issues/154)) ([da1b20a](https://github.com/aicers/agent-instructions/commit/da1b20aff7f47a5438c58118d01436104b136684)), closes [#153](https://github.com/aicers/agent-instructions/issues/153)
+* update shared instruction blocks to 0.7.4 ([#151](https://github.com/aicers/agent-instructions/issues/151)) ([bf32660](https://github.com/aicers/agent-instructions/commit/bf326602c042b80ec5e0ddf00c469b4a90a6c032))
+
 ## [0.7.4](https://github.com/aicers/agent-instructions/compare/0.7.3...0.7.4) (2026-12-24)
 
 
