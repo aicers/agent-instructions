@@ -11,6 +11,7 @@
     "device-catalog":  ["workflow", "commit-messages:conventional", "agentcoop", "rust"],
     "estore":          ["workflow", "commit-messages:conventional", "agentcoop", "rust", "changelog:generated", "experiment-results"],
     "estore-protocol": ["workflow", "commit-messages:conventional", "agentcoop", "rust", "changelog:generated"],
+    "ferret":          ["workflow", "commit-messages:conventional", "agentcoop", "rust", "changelog:generated", "experiment-results"],
     "flare":           ["workflow", "commit-messages:conventional", "agentcoop", "rust", "changelog:generated", "experiment-results"],
     "giganto":         ["workflow", "commit-messages:conventional", "agentcoop", "rust", "changelog:generated"],
     "giganto-client":  ["workflow", "commit-messages:conventional", "agentcoop", "rust", "changelog:generated"],
