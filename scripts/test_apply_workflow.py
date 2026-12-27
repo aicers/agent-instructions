@@ -21,7 +21,9 @@ What stands in for the runner:
   rather than resolving to nothing.
 - GitHub's API is a local server, reached through `GITHUB_API_URL` as the
   runner sets it. It answers the calls the job makes, records them, and
-  can be told to fail any of them.
+  can be told to fail any of them. A listing of pull requests without
+  `head` is told apart from a lookup by `head` with the key suffix
+  ` list`, so the two can be failed separately.
 - `PATH` holds `git`, `python3`, `curl` and `tar` and nothing else, so a
   step reaching for `gh`, or for any other tool the self-hosted machines
   are not known to carry, fails here.
@@ -57,6 +59,8 @@ LATEST = "0.2.0"
 BRANCH = f"shared-instructions/{LATEST}"
 MARKERS = ("release-plz.toml", "release-please-config.json", ".manual-release")
 TOOLS = ("git", "python3", "curl", "tar")
+
+BOT = "github-actions[bot]"
 
 TRADITIONAL = f"Update shared instruction blocks to {LATEST}"
 CONVENTIONAL = f"chore: update shared instruction blocks to {LATEST}"
@@ -282,6 +286,35 @@ def resolve(value: str, contexts: dict) -> str:
 # --- GitHub -----------------------------------------------------------------
 
 
+def pull(number: int, head: str, *, state: str = "open", merged_at=None,
+         user: str = BOT, base: str = "main", head_repo: str | None = CALLER
+         ) -> dict:
+    """A pull request as the server keeps it."""
+    return {"number": number, "head": head, "state": state,
+            "merged_at": merged_at, "user": user, "base": base,
+            "head_repo": head_repo,
+            "html_url": f"https://github.invalid/pull/{number}"}
+
+
+def shaped(p: dict) -> dict:
+    """A kept pull request in the shape GitHub's API returns it."""
+    p = {"state": "open", "merged_at": None, "user": BOT, "base": "main",
+         "head_repo": CALLER,
+         "html_url": f"https://github.invalid/pull/{p['number']}", **p}
+    return {
+        "number": p["number"],
+        "state": p["state"],
+        "merged_at": p["merged_at"],
+        "html_url": p["html_url"],
+        "user": {"login": p["user"]},
+        "base": {"ref": p["base"]},
+        "head": {
+            "ref": p["head"],
+            "repo": ({"full_name": p["head_repo"]} if p["head_repo"] else None),
+        },
+    }
+
+
 class Server:
     def __init__(self) -> None:
         self.requests: list[dict] = []
@@ -296,6 +329,9 @@ class Server:
                 length = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(length) if length else b""
                 key = f"{method} {url.path}"
+                query = parse_qs(url.query)
+                if key == f"GET /repos/{CALLER}/pulls" and "head" not in query:
+                    key += " list"
                 outer.requests.append(
                     {
                         "key": key,
@@ -314,20 +350,48 @@ class Server:
                         {"default_branch": "main", "private": outer.private},
                     )
                 if key == f"GET /repos/{CALLER}/pulls":
-                    query = parse_qs(url.query)
                     head = query.get("head", [""])[0]
                     found = [
-                        p for p in outer.pulls
+                        shaped(p) for p in outer.pulls
                         if f"aicers:{p['head']}" == head
                     ]
                     return self.reply(200, found[:1])
+                if key == f"GET /repos/{CALLER}/pulls list":
+                    state = query.get("state", ["open"])[0]
+                    base = query.get("base", [None])[0]
+                    size = int(query.get("per_page", ["30"])[0])
+                    page = int(query.get("page", ["1"])[0])
+                    found = [
+                        shaped(p) for p in outer.pulls
+                        if (state == "all" or shaped(p)["state"] == state)
+                        and (base is None or shaped(p)["base"]["ref"] == base)
+                    ]
+                    return self.reply(200, found[(page - 1) * size:page * size])
+                match = re.fullmatch(
+                    rf"(POST|PATCH) /repos/{CALLER}/(issues|pulls)/(\d+)(/comments)?",
+                    key,
+                )
+                if match:
+                    number = int(match.group(3))
+                    kept = [p for p in outer.pulls if p["number"] == number]
+                    if not kept:
+                        return self.reply(404, {"message": "Not Found"})
+                    if match.group(1) == "POST" and match.group(4):
+                        return self.reply(201, {"id": 1})
+                    if match.group(1) == "PATCH" and not match.group(4):
+                        kept[0].update(outer.requests[-1]["body"] or {})
+                        return self.reply(200, shaped(kept[0]))
                 if key == f"POST /repos/{CALLER}/pulls":
+                    number = 100 + len(outer.pulls)
                     created = {
-                        "number": 100 + len(outer.pulls),
-                        "html_url": "https://github.invalid/pull/1",
+                        "number": number,
+                        "html_url": f"https://github.invalid/pull/{number}",
                         "state": "open",
                         "merged_at": None,
                         "head": outer.requests[-1]["body"]["head"],
+                        "user": BOT,
+                        "base": outer.requests[-1]["body"]["base"],
+                        "head_repo": CALLER,
                     }
                     outer.pulls.append(created)
                     return self.reply(201, created)
@@ -338,6 +402,9 @@ class Server:
 
             def do_POST(self) -> None:  # noqa: N802
                 self.handle_any("POST")
+
+            def do_PATCH(self) -> None:  # noqa: N802
+                self.handle_any("PATCH")
 
             def reply(self, status: int, payload) -> None:
                 data = json.dumps(payload).encode()
@@ -361,6 +428,26 @@ class Server:
 
     def created(self) -> list[dict]:
         return [r for r in self.requests if r["key"] == f"POST /repos/{CALLER}/pulls"]
+
+    def touched(self) -> list[tuple[str, int]]:
+        """Each comment and close, in order, as (what, number)."""
+        out = []
+        for r in self.requests:
+            match = re.fullmatch(
+                rf"(POST|PATCH) /repos/{CALLER}/(?:issues|pulls)/(\d+)(/comments)?",
+                r["key"],
+            )
+            if match:
+                out.append(("comment" if match.group(3) else "close",
+                            int(match.group(2))))
+        return out
+
+    def comments(self) -> dict[int, str]:
+        return {
+            int(r["key"].split("/")[-2]): r["body"]["body"]
+            for r in self.requests
+            if r["key"].startswith(f"POST /repos/{CALLER}/issues/")
+        }
 
     def close(self) -> None:
         self.httpd.shutdown()
@@ -745,12 +832,145 @@ def test_runs(scratch: Path, server: Server) -> None:
     check(outcome.ok, "the job succeeds" + ("" if outcome.ok else f":\n{outcome.log}"))
     check(not server.created(), "and opens nothing")
     check(
-        not any(r["key"].endswith("/pulls") for r in server.requests),
-        "without even looking for a pull request",
+        not any(r["key"] == f"GET /repos/{CALLER}/pulls" for r in server.requests),
+        "without looking for a pull request from the branch",
     )
     check(git(origin, "for-each-ref") == before, "and pushes nothing")
     check("already on" in outcome.log or "nothing to commit" in outcome.log,
           "saying it is up to date")
+
+    print("apply pull requests of older releases")
+    origin, workspace = fresh()
+    server.pulls += [pull(7, "shared-instructions/0.1.0"),
+                     pull(8, "shared-instructions/0.0.9")]
+    outcome = runner.run(origin, workspace)
+    check(outcome.ok, "the job succeeds" + ("" if outcome.ok else f":\n{outcome.log}"))
+    created = server.created()
+    check(len(created) == 1, "the new pull request is opened")
+    opened = next((p for p in server.pulls if p["head"] == BRANCH), None)
+    want = f"Superseded by {LATEST}: https://github.invalid/pull/{opened and opened['number']}"
+    check(server.comments() == {7: want, 8: want},
+          "each older one gets a comment linking the new one")
+    check(server.touched() == [("comment", 7), ("close", 7),
+                               ("comment", 8), ("close", 8)],
+          "commented on, then closed, one at a time")
+    check(all(p["state"] == "closed" for p in server.pulls if p["number"] in (7, 8)),
+          "and both are closed")
+    first_close = next(i for i, r in enumerate(server.requests)
+                       if r["key"].startswith("PATCH"))
+    check(any(r["key"] == f"POST /repos/{CALLER}/pulls"
+              for r in server.requests[:first_close]),
+          "after the new pull request is opened")
+    check(not any(r["key"].startswith("DELETE") for r in server.requests),
+          "deleting no branch")
+    listing = [r for r in server.requests
+               if r["key"] == f"GET /repos/{CALLER}/pulls list"]
+    check(bool(listing) and listing[0]["query"].get("state") == ["open"]
+          and listing[0]["query"].get("base") == ["main"]
+          and listing[0]["query"].get("per_page") == ["100"],
+          "listing open pull requests into the default branch, 100 a page")
+
+    print("pull requests that are not an older release's apply")
+    origin, workspace = fresh()
+    server.pulls += [
+        pull(20, BRANCH),
+        pull(21, "shared-instructions/0.3.0"),
+        pull(22, "shared-instructions/not-a-version"),
+        pull(23, "shared-instructions/v1"),
+        pull(24, "shared-instructions/0.1.0-rc.1"),
+        pull(25, "KonePiper/instructions-0.1.0"),
+        pull(26, "shared-instructions/0.1.0", user="KonePiper"),
+        pull(27, "shared-instructions/0.1.0", base="develop"),
+        pull(28, "shared-instructions/0.1.0", head_repo="someone/consumer"),
+        pull(29, "shared-instructions/0.1.0", head_repo=None),
+        pull(30, "shared-instructions/0.1.0", state="closed"),
+    ]
+    outcome = runner.run(origin, workspace)
+    check(outcome.ok, "the job succeeds" + ("" if outcome.ok else f":\n{outcome.log}"))
+    check(not server.touched(), "none is commented on or closed")
+    check("no apply pull request older than" in outcome.log, "saying so")
+
+    for merged, want in ((False, f"Superseded: this repository is already on {LATEST}."),
+                         (True, f"Superseded by {LATEST}: https://github.invalid/pull/9")):
+        print("a caller already on the latest release, with an older apply"
+              " pull request open" + (" and the latest one merged" if merged else ""))
+        origin, workspace = fresh()
+        first = runner.run(origin, workspace)
+        check(first.ok, "the first run applies it")
+        git(origin, "update-ref", "refs/heads/main", f"refs/heads/{BRANCH}")
+        git(origin, "update-ref", "-d", f"refs/heads/{BRANCH}")
+        server.reset()
+        server.pulls.append(pull(7, "shared-instructions/0.1.0"))
+        if merged:
+            server.pulls.append(pull(9, BRANCH, state="closed",
+                                     merged_at="2026-12-01T00:00:00Z"))
+        outcome = runner.run(origin, scratch / f"latest-old-{merged}-workspace")
+        check(outcome.ok, "the job succeeds" + ("" if outcome.ok else f":\n{outcome.log}"))
+        check(not server.created(), "opens nothing")
+        check(server.comments() == {7: want}, f"and closes it saying {want!r}")
+        check(server.touched() == [("comment", 7), ("close", 7)], "comment first")
+
+    print("an older apply pull request past the first page")
+    origin, workspace = fresh()
+    server.pulls += [pull(200 + n, f"feature/{n}", user="someone")
+                     for n in range(100)]
+    server.pulls.append(pull(300, "shared-instructions/0.1.0"))
+    outcome = runner.run(origin, workspace)
+    check(outcome.ok, "the job succeeds" + ("" if outcome.ok else f":\n{outcome.log}"))
+    pages = [r["query"].get("page") for r in server.requests
+             if r["key"] == f"GET /repos/{CALLER}/pulls list"]
+    check(pages == [["1"], ["2"]], f"reads page 2 ({pages})")
+    check(server.touched() == [("comment", 300), ("close", 300)], "and closes it")
+
+    print("close-superseded --dry-run")
+    server.reset()
+    server.pulls += [pull(7, "shared-instructions/0.1.0"),
+                     pull(26, "shared-instructions/0.1.0", user="KonePiper")]
+    dry = subprocess.run(
+        ["python3", str(ROOT / "scripts" / "apply_github.py"),
+         "close-superseded", CALLER, "main", LATEST, "--dry-run"],
+        capture_output=True, text=True, check=False,
+        env={**runner.base_env, "PATH": os.environ["PATH"], "GITHUB_TOKEN": TOKEN},
+    )
+    check(dry.returncode == 0, "succeeds" + ("" if dry.returncode == 0 else f": {dry.stderr}"))
+    check(dry.stdout.startswith("would close #7 (shared-instructions/0.1.0)")
+          and "#26" not in dry.stdout, f"names only the bot's older one ({dry.stdout.strip()!r})")
+    check(not any(r["key"].startswith(("POST", "PATCH")) for r in server.requests),
+          "and writes nothing")
+
+    print("close-superseded with a resolved tag that is not a version")
+    server.reset()
+    bad = subprocess.run(
+        ["python3", str(ROOT / "scripts" / "apply_github.py"),
+         "close-superseded", CALLER, "main", "v1"],
+        capture_output=True, text=True, check=False,
+        env={**runner.base_env, "PATH": os.environ["PATH"], "GITHUB_TOKEN": TOKEN},
+    )
+    check(bad.returncode == 1 and "not a release version" in bad.stderr, "fails")
+    check(not server.requests, "before calling GitHub")
+
+    for key, step, what, seed in (
+        (f"GET /repos/{CALLER}/pulls list", "Close superseded pull requests",
+         "the pull-request listing", True),
+        (f"POST /repos/{CALLER}/issues/7/comments", "Close superseded pull requests",
+         "the comment", True),
+        (f"PATCH /repos/{CALLER}/pulls/7", "Close superseded pull requests",
+         "the close", True),
+    ):
+        print(f"{what} failing")
+        origin, workspace = fresh()
+        if seed:
+            server.pulls.append(pull(7, "shared-instructions/0.1.0"))
+        server.fail[key] = 500 if key.startswith("GET") else 422
+        outcome = runner.run(origin, workspace)
+        check(not outcome.ok, "fails the job")
+        check(outcome.failed == step, f"in {step!r}")
+        check("::error::GitHub API call failed" in outcome.log,
+              "saying which call failed")
+        check(len(server.created()) == 1, "after the new pull request was opened")
+        if "comments" in key:
+            check(not any(r["key"].startswith("PATCH") for r in server.requests),
+                  "without closing it uncommented")
 
     for key, step, what in (
         ("GET /repos/aicers/agent-instructions/releases/latest",

@@ -4,11 +4,15 @@
     apply_github.py latest-release
     apply_github.py default-branch <owner/repo>
     apply_github.py open-pull-request <owner/repo> <head> <base> <title> <body-file>
+    apply_github.py close-superseded <owner/repo> <base> <tag> [--dry-run]
 
 `latest-release` prints the tag of aicers/agent-instructions' latest
 release. `default-branch` prints a repository's default branch.
 `open-pull-request` opens one pull request from <head> into <base>,
 unless <head> already has one in any state, and says which it did.
+`close-superseded` closes the open apply pull requests into <base> that
+a release older than <tag> opened, commenting on each first; with
+`--dry-run` it only names them.
 
 These were `gh` calls once. The apply job runs on a self-hosted runner
 for a private caller, and those machines carry git, python3, curl and
@@ -132,6 +136,100 @@ def open_pull_request(
     return f"opened pull request #{number}: {created.get('html_url', '')}"
 
 
+# A release tag `close-superseded` can order. Anything else -- `v1`, a
+# pre-release -- is not a release this job opened a branch for.
+VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+APPLY_PREFIX = "shared-instructions/"
+APPLY_AUTHOR = "github-actions[bot]"
+PAGE = 100
+
+
+def version(tag: str) -> tuple[int, int, int] | None:
+    match = VERSION.fullmatch(tag)
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
+def superseded(repository: str, base: str, current: tuple[int, int, int]):
+    """The open apply pull requests into <base> older than <current>.
+
+    Only what this job opens: the bot's own pull request, from a
+    `shared-instructions/<tag>` branch in this repository. A maintainer's
+    hand fan-out, a person's pull request on a branch of that name and one
+    from a fork are someone else's, and stay open.
+    """
+    found = []
+    page = 1
+    while True:
+        query = urllib.parse.urlencode(
+            {"state": "open", "base": base, "per_page": str(PAGE),
+             "page": str(page)}
+        )
+        pulls = request("GET", f"/repos/{repository}/pulls?{query}")
+        if not isinstance(pulls, list):
+            raise Failure("the pull-request listing is not a list")
+        for pull in pulls:
+            head = pull.get("head") or {}
+            ref = head.get("ref") or ""
+            if not ref.startswith(APPLY_PREFIX):
+                continue
+            if (pull.get("user") or {}).get("login") != APPLY_AUTHOR:
+                continue
+            if ((head.get("repo") or {}).get("full_name")) != repository:
+                continue
+            if (pull.get("base") or {}).get("ref") != base:
+                continue
+            tag = version(ref[len(APPLY_PREFIX):])
+            if tag is not None and tag < current:
+                found.append(pull)
+        if len(pulls) < PAGE:
+            return found
+        page += 1
+
+
+def close_superseded(repository: str, base: str, tag: str, dry_run: bool) -> str:
+    current = version(tag)
+    if current is None:
+        raise Failure(f"{tag!r} is not a release version")
+    older = superseded(repository, base, current)
+    if not older:
+        return f"no apply pull request older than {tag} is open"
+
+    # The one the release this run resolved has, in any state: open, or
+    # merged and the reason this repository is already on <tag>. None at
+    # all means the repository got there some other way.
+    owner = repository.split("/", 1)[0]
+    query = urllib.parse.urlencode(
+        {"head": f"{owner}:{APPLY_PREFIX}{tag}", "state": "all", "per_page": "1"}
+    )
+    newer = request("GET", f"/repos/{repository}/pulls?{query}")
+    if not isinstance(newer, list):
+        raise Failure("the pull-request listing is not a list")
+    if newer and newer[0].get("html_url"):
+        comment = f"Superseded by {tag}: {newer[0]['html_url']}"
+    else:
+        comment = f"Superseded: this repository is already on {tag}."
+
+    said = []
+    for pull in older:
+        number = pull.get("number")
+        if not isinstance(number, int):
+            raise Failure("a listed pull request has no number")
+        branch = pull["head"]["ref"]
+        if dry_run:
+            said.append(f"would close #{number} ({branch}): {comment}")
+            continue
+        # Comment, then close: a pull request closed with no word on it
+        # leaves its reader guessing. A rerun after a failed close may
+        # comment twice, which is the cheaper mistake. The branch stays;
+        # someone may have pushed to it.
+        request("POST", f"/repos/{repository}/issues/{number}/comments",
+                {"body": comment})
+        request("PATCH", f"/repos/{repository}/pulls/{number}",
+                {"state": "closed"})
+        said.append(f"closed #{number} ({branch}): {comment}")
+    return "\n".join(said)
+
+
 def main(argv: list[str]) -> int:
     try:
         if argv[:1] == ["latest-release"] and len(argv) == 1:
@@ -147,6 +245,12 @@ def main(argv: list[str]) -> int:
             with open(body_file, encoding="utf-8") as handle:
                 body = handle.read()
             print(open_pull_request(repository, head, base, title, body))
+        elif (argv[:1] == ["close-superseded"]
+              and (len(argv) == 4 or (len(argv) == 5 and argv[4] == "--dry-run"))):
+            repository, base, tag = argv[1:4]
+            if not REPO.fullmatch(repository):
+                raise Failure(f"{repository!r} is not owner/repo")
+            print(close_superseded(repository, base, tag, len(argv) == 5))
         else:
             print(__doc__.split("\n\n")[1], file=sys.stderr)
             return 2
