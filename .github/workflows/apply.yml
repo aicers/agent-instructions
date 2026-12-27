@@ -18,6 +18,8 @@ name: Apply shared instruction blocks
 # the latest release of aicers/agent-instructions, records that release
 # and the blocks in the caller's `.agent-instructions.toml`, and opens
 # one pull request. A caller already on the latest release gets nothing.
+# It then closes the apply pull requests that older releases opened and
+# nobody merged, saying on each which release superseded it.
 #
 # Which blocks the caller takes is read from `repos.json` in the release,
 # not from the caller: repos.json is where it is decided which repository
@@ -297,3 +299,21 @@ jobs:
           python3 "$RUNNER_TEMP/agent-instructions-apply/apply_github.py" \
             open-pull-request "$REPOSITORY" "$BRANCH" "$DEFAULT" "$TITLE" \
             "$RUNNER_TEMP/pull-request-body.md"
+
+      # After the pull request is opened, never before: a failure here --
+      # listing, commenting or closing -- fails the job, but cannot cost
+      # the caller the new release. On every run, including one that had
+      # nothing to commit: a caller already on the release has no use for
+      # an older one's pull request either. Only `github-actions[bot]`'s
+      # own pull requests from `shared-instructions/<older tag>` in this
+      # repository are touched; branches are kept.
+      - name: Close superseded pull requests
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          DEFAULT: ${{ steps.title.outputs.default }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 "$RUNNER_TEMP/agent-instructions-apply/apply_github.py" \
+            close-superseded "$REPOSITORY" "$DEFAULT" "$TAG"
